@@ -1,0 +1,21 @@
+import { useState } from 'react'
+import { BellOff } from 'lucide-react'
+import { DETECTORS, num, nice, pct, plural } from '../api'
+import { useDesk } from '../session'
+import { Bars, Lines } from '../parts/charts'
+import { Card, Empty } from '../parts/ui'
+
+const RESULT = { replaced: 'New version', kept: 'Old version stayed', open: 'Still open' }
+export default function Alarms() {
+  const { s, live, history, place, look } = useDesk(), alarms = live.events.filter((e) => e.kind === 'alarm'), [pick, setPick] = useState<number | null>(null), e = alarms.find((a) => a.id === pick) ?? alarms[alarms.length - 1]
+  if (!e) return <Card><Empty icon={<BellOff size={28} />} title="No alarm so far" text={live.at ? `${DETECTORS[s.setup.detector][0]} has found no decay. You can break the stream by hand to test it.` : 'Press play to start the stream.'} /></Card>
+  const step = (row: number) => Math.max(0, Math.floor((row - s.setup.start) / s.setup.batch)), from = e.since != null ? step(e.since) : e.step, a = Math.max(0, from - 22), b = Math.min(history.length, e.step + 26), part = history.slice(a, b)
+  const late = e.since != null ? e.row - e.since : null, next = live.events.find((x) => x.id > e.id && (x.kind === 'new' || x.kind === 'kept')), inputsOnly = e.before == null
+  return (
+    <div className="list-detail"><Card title={plural(alarms.length, 'alarm')} text={`${DETECTORS[s.setup.detector][0]}, ${s.setup.level}`} className="flush"><ul className="picks">{[...alarms].reverse().map((x) => <li key={x.id}><button type="button" aria-pressed={x.id === e.id} onClick={() => { setPick(x.id); look(x.step) }}><strong>{place(x.step)}</strong><span>{x.before != null ? `${pct(x.before)} wrong, then ${pct(x.after!)}` : x.inputs?.[0] ? `${nice(x.inputs[0].name)} moved` : ''}</span><small className={x.result}>{RESULT[x.result ?? 'open']}</small></button></li>)}</ul></Card>
+      <div className="stack"><Card title={inputsOnly ? 'The inputs left their usual range' : `From ${pct(e.before!)} to ${pct(e.after!)} wrong answers`} text={inputsOnly ? 'This alarm needs no answers, so it cannot say if the model got worse.' : late !== null ? `The change probably began at row ${num(e.since! + 1)}. The alarm came ${num(late)} rows later${s.setup.delay ? `, and answers are late by ${plural(s.setup.delay, 'batch', 'batches')}` : ''}.` : undefined}>
+        <Lines name="Right answers around this alarm" series={(['watch', 'frozen'] as const).map((w) => ({ key: w, name: w === 'watch' ? 'On an alarm' : 'Never updated', values: part.map((h) => h.roll?.[w] ?? null) }))} steps={part.length} events={live.events.filter((x) => x.kind === 'alarm' && x.step >= a && x.step < b).map((x) => ({ ...x, step: x.step - a }))} since={e.since != null ? from - a : undefined} place={(i) => place(i + a)} height={260} /><p className="row muted"><span className="key m-watch"><i />On an alarm</span><span className="key m-frozen"><i />Never updated</span>{e.since != null && <span className="key since-key"><i />The change began</span>}</p></Card>
+        <div className="two"><Card title="What moved?" text="Gap between the newest rows and those the model learned from. 0: the same, 100: no overlap.">{e.inputs && <Bars rows={e.inputs.map((x) => ({ key: x.gap > 0.3 ? 'watch' : 'frozen', name: nice(x.name), value: x.gap })).map((r, i) => ({ ...r, key: r.key, name: <span key={i}>{r.name}</span> }))} format={(v) => num(v * 100)} />}<p className="muted">{inputsOnly ? 'Look at the page Four ways to see if the change did any harm.' : e.moved?.length ? 'Columns have changed clearly. New kinds of rows can explain the mistakes.' : 'No column has changed much, but the answers have. The rule behind the data is probably a different one now.'}</p></Card>
+          <Card title="What the app did"><dl className="facts"><div><dt>Result</dt><dd>{RESULT[e.result ?? 'open']}</dd></div>{e.fixed !== undefined && <div><dt>Took over</dt><dd>{e.fixed === e.step ? 'At once' : `${plural(e.fixed - e.step, 'batch', 'batches')} later`}</dd></div>}{next?.test && <><div><dt>Old model on {num(next.test.rows)} new rows</dt><dd>{pct(next.test.old, 1)}</dd></div><div><dt>New model on the same rows</dt><dd>{pct(next.test.new, 1)}</dd></div></>}</dl><p className="muted">{next?.text}</p></Card></div></div></div>
+  )
+}
