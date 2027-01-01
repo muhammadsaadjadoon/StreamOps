@@ -286,7 +286,7 @@ def _own(db: Db, user: User, stream_id: str) -> Stream:
 
 def _card(s: Stream, file: str) -> dict:
     r = runner.RUNNERS.get(s.id)
-    live = r.summary() if r and r.playing else s.summary
+    live = r.summary() if r else s.summary
     return {"id": s.id, "name": s.name, "file": file, "status": r.status if r and s.status != "failed" else s.status, "problem": s.problem, "summary": live, "target": s.setup["target"], "created": s.created.isoformat() + "Z"}
 
 
