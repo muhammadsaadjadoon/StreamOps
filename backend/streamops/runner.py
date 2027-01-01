@@ -118,19 +118,24 @@ class Runner:
         except Exception:
             log.exception("Stream %s failed", self.id)
             problem = "Something in this file could not be processed. Check the columns, then start the stream again."
-        self.playing = False
         if self.gone:
+            self.playing = False
             return
         self.save()
         if problem:
             self._mark("failed", problem)
             tell(self.id, "failed", problem)
+            self.playing = False
             return
-        self._mark(self.status)
-        if self.engine.at >= self.engine.steps:
+        done = self.engine.at >= self.engine.steps
+        self._mark("done" if done else "paused")
+        if done:
             s = self.summary()
             n = s["alarms"]
             tell(self.id, "done", f"The stream is through: {n} {'alarm' if n == 1 else 'alarms'}, {s['versions']} versions. Most often right: {WAYS[s['best']].lower()}, {s['values'][s['best']]:.1%}.")
+        # Only now may the status turn done or paused: the summary is saved
+        # and the notice is written, so nothing a reader sees is stale.
+        self.playing = False
 
     def _mark(self, status: str, problem: str = "") -> None:
         with SessionLocal() as db:
