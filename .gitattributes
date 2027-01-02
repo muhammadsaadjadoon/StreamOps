@@ -3,7 +3,12 @@
 *.parquet binary
 *.png binary
 frontend/dist/** linguist-generated
-*.parquet binary
 
 # The machine learning engine is Python; keep the web frontend out of the language stats
 frontend/** linguist-vendored=true
+
+
+
+
+
+
